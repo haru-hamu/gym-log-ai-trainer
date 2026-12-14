@@ -759,7 +759,17 @@ function importHr(){
    ・記録は保存のたびにサーバーへ送る。送れなかった日は覚えておき、つながったら送り直す
    ・追い込み度はサーバーが「ジム終わり」のあとに計算する（ページは閉じてよい）。開いたときに受け取る
    ・心拍の推移は見るときだけ受け取り、どこにも保存しない */
-var SRV_RE=/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+var SRV_RE=/^https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;
+/* 貼られたURLを正しい形にそろえる。スマホでコピーすると「/u/0/」が入る・後ろに「?」や「/」が付く・途中に改行が入る、などを直す。
+   直せないときは、何が違うかを言葉で返す */
+function normSrv(u){
+  u=String(u||"").replace(/\s+/g,"");
+  if(/^https:\/\/script\.googleusercontent\.com\//.test(u))return {err:"ブラウザで開いたあとのURLです。Apps Scriptの「デプロイ」→「デプロイを管理」にあるウェブアプリのURL（…/exec）を貼ってください"};
+  var m=u.match(/^(?:https?:\/\/)?script\.google\.com\/(a\/macros\/[\w.-]+|macros)(?:\/u\/\d+)?\/s\/([\w-]+)\/(exec|dev)(?:[\/?#].*)?$/);
+  if(!m)return {err:"URLの形が違います（https://script.google.com/macros/s/…/exec）"};
+  if(m[3]==="dev")return {err:"テスト用のURL（…/dev）です。「デプロイを管理」にあるウェブアプリのURL（…/exec）を貼ってください"};
+  return {url:"https://script.google.com/"+m[1]+"/s/"+m[2]+"/exec"};
+}
 var srvBusy=false,pulling=false,pendingSrv=[],series=null,seriesBusy=false;
 function srv(){try{var o=JSON.parse(localStorage.getItem(LKEY+"server")||"null");return o&&SRV_RE.test(o.url)&&o.key&&o.key.length>=16?o:null;}catch(_){return null;}}
 function srvCall(body){
@@ -837,7 +847,7 @@ function saveSrv(){
   var vu=document.getElementById("srvurl"),vk=document.getElementById("srvkey");
   var u=(vu&&vu.value||"").trim(),k=(vk&&vk.value||"").trim(),old=srv();
   if(!u){try{localStorage.removeItem(LKEY+"server");}catch(_){}setOutbox([]);pendingSrv=[];series=null;render();setStatus("サーバーとの接続を切りました（サーバーの記録はそのまま）");return;}
-  if(!SRV_RE.test(u)){setStatus("URLの形が違います（https://script.google.com/macros/s/…/exec）",true);return;}
+  var nu=normSrv(u);if(nu.err){setStatus(nu.err,true);return;}u=nu.url;if(vu)vu.value=u;
   if(!k&&old)k=old.key;
   if(!k||k.length<16){setStatus("合言葉は16文字以上です",true);return;}
   try{localStorage.setItem(LKEY+"server",JSON.stringify({url:u,key:k}));}catch(_){}

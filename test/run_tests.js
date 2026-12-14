@@ -633,6 +633,36 @@ test('サーバーのURLと合言葉は形を確かめてから、このブラ�
   assert.ok(!/script\.google\.com\/macros\/s\/[\w-]{20,}/.test(HTML), 'コードに自分のサーバーのURLを書いていない');
 });
 
+test('スマホでコピーしたURLの揺れ（/u/0/・後ろの?や/・途中の改行）は正しい形にそろえてつなぐ。直せない形は理由を言う', async () => {
+  const clock = { t: Date.now() };
+  const g = loadGas({ clock }), fetch = gasFetch(g);
+  const p = open({ clock, fetch });
+  await wait(20);
+  p.click('#t-hist');
+  const st = () => p.d.getElementById('status').textContent;
+  const id = SURL.split('/s/')[1].split('/')[0];
+  for (const [u, msg] of [
+    ['https://script.google.com/macros/s/' + id + '/dev', '/dev'],
+    ['https://script.googleusercontent.com/macros/echo?user_content_key=abc', 'ブラウザで開いたあと'],
+  ]) {
+    p.$('#srvurl').value = u; p.$('#srvkey').value = GKEY; p.click('[data-srv]');
+    assert.ok(st().includes(msg), u + ' → ' + st());
+  }
+  assert.strictEqual(fetch.calls.length, 0, '直せない形のときは送らない');
+  for (const u of [
+    'https://script.google.com/macros/u/0/s/' + id + '/exec',
+    SURL + '?usp=sharing',
+    SURL + '/',
+    ' https://script.google.com/macros/s/' + id.slice(0, 5) + '\n' + id.slice(5) + '/exec ',
+    'script.google.com/macros/s/' + id + '/exec',
+  ]) {
+    p.w.localStorage.removeItem('gymlog:server');
+    p.$('#srvurl').value = u; p.$('#srvkey').value = GKEY; p.click('[data-srv]');
+    await wait(300);
+    assert.strictEqual(JSON.parse(p.w.localStorage.getItem('gymlog:server') || '{}').url, SURL, JSON.stringify(u) + ' → ' + st());
+  }
+});
+
 test('ジム終わりを押すと、サーバーが心拍を待って計算する → 開き直すと種目ごとの結果が出る（ページは閉じてよい）', async () => {
   const r = await gymWithServer(600e3);   // スマホがまだ同期していない
   r.clock.t = r.T + 900e3; r.p.click('[data-gymend]');
